@@ -1,5 +1,6 @@
 setopt LOCAL_OPTIONS
 zstyle ':completion:*' matcher-list ''
+fpath+=~/.zfunc; autoload -Uz compinit; compinit
 
 $HOME/src/programming/lhu-calendar/dist/calen view 124000095
 
@@ -135,6 +136,9 @@ export NVM_DIR="$HOME/.nvm"
 
 export TERM=xterm-256color
 
+# Send keys through ibus in kitty on X11 (Vietnamese input).
+export GLFW_IM_MODULE=ibus
+
 # Local binaries
 export PATH="$HOME/.local/share/nvim/mason/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
@@ -148,7 +152,7 @@ export PATH="$GOBIN:$PATH"
 
 # Cuda toolkit
 export PATH="/usr/local/cuda/bin:$PATH"
-export LD_LIBRARY_PATH="/usr/local/cuda/lib64:$LD_LIBRARY_PATH"
+# export LD_LIBRARY_PATH="/usr/local/cuda/lib64:$LD_LIBRARY_PATH"
 
 # Neovim
 export PATH="$PATH:/opt/nvim-linux-x86_64/bin"
@@ -161,32 +165,41 @@ export HF_HOME="$HOME/.cache/huggingface"
 export PATH="$PATH:$HOME/src/thirdparty/llama.cpp/build/bin"
 export LLAMA_CACHE="$HOME/.cache/huggingface/hub"
 
+# whisper.cpp
+export PATH="$PATH:$HOME/src/thirdparty/whisper.cpp/build/bin"
+
 # mistral.rs
 export PATH="$PATH:$HOME/src/thirdparty/mistral.rs"
 
 # opencode
-export PATH="$HOME/.opencode/bin:$PATH"
-
-# dotnet
-export DOTNET_ROOT="$HOME/.dotnet"
-export PATH="$DOTNET_ROOT:$DOTNET_ROOT/tools:$PATH"
+export PATH="$PATH:$HOME/.opencode/bin"
 
 # Rust esp32 toolchains
 export LIBCLANG_PATH="$HOME/.rustup/toolchains/esp/xtensa-esp32-elf-clang/esp-20.1.1_20250829/esp-clang/lib"
-export PATH="$HOME/.rustup/toolchains/esp/xtensa-esp-elf/esp-15.2.0_20250920/xtensa-esp-elf/bin:$PATH"
+export PATH="$PATH:$HOME/.rustup/toolchains/esp/xtensa-esp-elf/esp-15.2.0_20250920/xtensa-esp-elf/bin"
 
 # Kotlin
-export PATH="$HOME/src/thirdparty/kotlinc/bin:$PATH"
+export PATH="$PATH:$HOME/src/thirdparty/kotlinc/bin"
 
 # Nim
-export PATH="$HOME/src/thirdparty/nim-2.2.10/bin:$PATH"
+export PATH="$PATH:$HOME/src/thirdparty/nim-2.2.10/bin"
+
+# Erlang
+export PATH="$PATH:$HOME/src/thirdparty/erlang-otp/bin"
+
+# Android SDK
+export ANDROID_HOME="$HOME/opt/android/sdk"
+export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370"
+
+#THIS MUST BE AT THE END OF THE FILE FOR SDKMAN TO WORK!!!
+export SDKMAN_DIR="$HOME/.sdkman"
+[[ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]] && source "$HOME/.sdkman/bin/sdkman-init.sh"
 
 # User's aliases
-alias ls='eza -rlgh -s modified --smart-group --group-directories-first --time-style="+%d/%m/%y %H:%M:%S"'
+# alias ls='eza -rlgh -s modified --smart-group --group-directories-first --time-style="+%d/%m/%y %H:%M:%S"'
+alias ls='eza -lgh --smart-group --group-directories-first --time-style="+%d/%m/%y %H:%M:%S"'
 alias lss='eza -rlgh -s modified --smart-group --group-directories-first --total-size --time-style="+%d/%m/%y %H:%M:%S"'
 alias rm='print -rP "%F{red}rm is disabled.%f Use %F{green}trash-put%f instead. Bypass using %F{yellow}\\rm%f" >&2; false'
-alias pytorch='source ~/.virtualenvs/pytorch/.venv/bin/activate'
-alias rpython="$HOME/opt/RustPython/target/release/rustpython"
 
 # User's commands
 function cpo {
@@ -258,11 +271,8 @@ function cpx {
     fi
 }
 
-fpath+=~/.zfunc; autoload -Uz compinit; compinit
-
-
 # record a binary execution and immediatly run gf2
-gf2-rr() {
+function gf2-rr() {
     if [ -z "$1" ]; then
         echo "Usage: gf2-rr <path_to_binary> [arguments]"
         return 1
@@ -271,6 +281,58 @@ gf2-rr() {
     taskset -c "$pcores" rr record "$@" && gf2 --rr-replay
 }
 
-#THIS MUST BE AT THE END OF THE FILE FOR SDKMAN TO WORK!!!
-export SDKMAN_DIR="$HOME/.sdkman"
-[[ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]] && source "$HOME/.sdkman/bin/sdkman-init.sh"
+LAST_CD_FILE="$HOME/.last_cd_dir"
+
+function chpwd() {
+    print -r -- "$PWD" > "$LAST_CD_FILE"
+}
+
+function cdl() {
+    if [[ "$1" == "-h" || "$1" == "--help" ]]; then
+        cat <<'EOF'
+Usage: cdl [OPTIONS]
+
+Jump to the last visited directory across terminal sessions.
+
+Options:
+  -h, --help    Show this help message
+
+Examples:
+  cdl           Jump to the last recorded directory
+  cdl --help    Display this help message
+EOF
+        return 0
+    fi
+
+    if [[ ! -f "$LAST_CD_FILE" ]]; then
+        echo "cdl: No previous directory recorded."
+        return 1
+    fi
+
+    local dir
+    dir="$(< "$LAST_CD_FILE")"
+
+    if [[ ! -d "$dir" ]]; then
+        echo "cdl: Directory no longer exists: $dir"
+        return 1
+    fi
+
+    cd "$dir"
+}
+
+# Keybinds
+bindkey '^E' forward-word
+bindkey '^B' backward-word
+
+# Show tmux session count as a p10k right-prompt segment.
+# Silent when tmux is missing, when no server is running, or when there are 0 sessions.
+function prompt_tmux_count() {
+ (( $+commands[tmux] )) || return 0   # tmux not installed -> nothing
+ local out
+ out=$(tmux list-sessions 2>/dev/null) || return 0   # no server -> nothing
+ local -a sessions=( ${(f)out} )    # split into non-empty lines
+ (( $#sessions )) || return 0
+ p10k segment -f cyan -t "tmux sessions: $#sessions"
+}
+typeset -ga POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS
+POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS+=(tmux_count)
