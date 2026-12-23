@@ -25,3 +25,9 @@ vim.api.nvim_create_autocmd('FileType', {
   group = vim.api.nvim_create_augroup('IndentSettings', { clear = true }),
   callback = apply_indent,
 })
+
+vim.filetype.add({
+    extension = {
+        asm = "fasm",
+    },
+})

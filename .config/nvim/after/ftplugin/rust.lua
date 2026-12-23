@@ -45,8 +45,22 @@ vim.keymap.set("n", "me", function()
         if not buf then
             buf = vim.api.nvim_create_buf(false, true)
             vim.bo[buf].filetype = "rust"
+            vim.bo[buf].bufhidden = "wipe"
             vim.b[buf].is_macro_expansion = true
             vim.api.nvim_buf_set_name(buf, "[Rust Macro Expansion]")
+
+            local function close_expansion()
+                local win_id = vim.fn.bufwinid(buf)
+                if win_id ~= -1 and vim.api.nvim_win_is_valid(win_id) and #vim.api.nvim_tabpage_list_wins(0) > 1 then
+                    vim.api.nvim_win_close(win_id, true)
+                end
+                if vim.api.nvim_buf_is_valid(buf) then
+                    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+                end
+            end
+
+            vim.keymap.set("n", "<C-o>", close_expansion, { buffer = buf, nowait = true, desc = "Close macro expansion" })
+            vim.keymap.set("n", "q", close_expansion, { buffer = buf, nowait = true, desc = "Close macro expansion" })
         end
 
         -- 3. Check if a window is already displaying this buffer
